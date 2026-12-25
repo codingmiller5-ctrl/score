@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nertz Scoreboard</title>
+<style>
+  body { font-family: ui-monospace, Consolas, monospace; max-width: 640px; margin: 0 auto; padding: 16px; background: #111; color: #eee; }
+  h1 { text-align: center; border-block: 3px double #eee; padding: 8px; font-size: 1.3rem; }
+  input, button { font: inherit; padding: 8px; margin: 4px 0; }
+  button { cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 6px; text-align: right; border-bottom: 1px solid #444; }
+  th:first-child, td:first-child { text-align: left; }
+  tfoot td { font-weight: bold; border-top: 2px solid #eee; }
+  .scroll { overflow-x: auto; }
+  .entry input { width: 6em; }
+  #message { font-weight: bold; color: #ffd54a; min-height: 1.4em; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<h1>NERTZ SCOREBOARD</h1>
+
+<form id="setup">
+  <label for="names">Player names, separated by commas:</label><br>
+  <input id="names" required>
+  <button>Start</button>
+</form>
+
+<div id="game" hidden>
+  <p>First to <span id="target"></span></p>
+  <div class="scroll"><table id="board"></table></div>
+  <p id="message" aria-live="polite"></p>
+  <form id="round">
+    <div id="entries"></div>
+    <button>Add round</button>
+  </form>
+  <button id="undo">Undo</button>
+  <button id="quit">Quit</button>
+</div>
+
+<script>
+const POINTS_PER_CARD = 1;   // for each card a player put in the middle
+const PENALTY_PER_CARD = 2;  // for each card left in their Nertz pile
+const TARGET = 100;          // game ends when someone reaches this
+
+let players = [];
+let rounds = [];
+
+const $ = id => document.getElementById(id);
+
+function totals() {
+  return players.map((_, i) => rounds.reduce((sum, r) => sum + r[i], 0));
+}
+
+function addRow(parent, cells, tag = "td") {
+  const row = parent.insertRow();
+  for (const value of cells) {
+    const cell = document.createElement(tag);
+    cell.textContent = value;
+    row.appendChild(cell);
+  }
+}
+
+// Display function: draws each round and the totals
+function display() {
+  const board = $("board");
+  board.innerHTML = "";
+  addRow(board.createTHead(), ["ROUND", ...players], "th");
+  const body = board.createTBody();
+  rounds.forEach((scores, n) => addRow(body, [n + 1, ...scores]));
+  const current = totals();
+  addRow(board.createTFoot(), ["TOTAL", ...current]);
+
+  const best = Math.max(...current);
+  const leaders = players.filter((_, i) => current[i] === best);
+  const won = best >= TARGET && leaders.length === 1;
+
+  $("message").textContent = won ? `${leaders[0]} WINS with ${best} points!`
+    : best >= TARGET ? "Tie at the top! Play another round." : "";
+  $("round").hidden = won;
+  $("undo").disabled = rounds.length === 0;
+}
+
+function numberInput(label) {
+  const wrap = document.createElement("label");
+  const input = document.createElement("input");
+  Object.assign(input, { type: "number", min: 0, max: 52, step: 1, required: true });
+  wrap.append(label + " ", input);
+  return wrap;
+}
+
+// Operator functions: take input from the scorekeeper
+function startGame(event) {
+  event.preventDefault();
+  const names = $("names").value.split(",").map(n => n.trim()).filter(Boolean);
+  if (names.length < 2) {
+    alert("Enter at least 2 players.");
+    return;
+  }
+  players = names;
+  rounds = [];
+
+  $("entries").innerHTML = "";
+  for (const name of players) {
+    const box = document.createElement("fieldset");
+    box.className = "entry";
+    const title = document.createElement("legend");
+    title.textContent = name;
+    box.append(title, numberInput("In middle:"), " ", numberInput("Left in pile:"));
+    $("entries").appendChild(box);
+  }
+
+  $("setup").hidden = true;
+  $("game").hidden = false;
+  display();
+}
+
+function addRound(event) {
+  event.preventDefault();
+  const scores = [...document.querySelectorAll(".entry")].map(box => {
+    const [played, left] = [...box.querySelectorAll("input")].map(i => Number(i.value));
+    return played * POINTS_PER_CARD - left * PENALTY_PER_CARD;
+  });
+  rounds.push(scores);
+  $("round").reset();
+  display();
+}
+
+function undo() {
+  rounds.pop();
+  display();
+}
+
+function quit() {
+  if (!confirm("Quit and clear the scores?")) return;
+  $("game").hidden = true;
+  $("setup").hidden = false;
+}
+
+$("target").textContent = TARGET;
+$("setup").addEventListener("submit", startGame);
+$("round").addEventListener("submit", addRound);
+$("undo").addEventListener("click", undo);
+$("quit").addEventListener("click", quit);
+</script>
+</body>
+</html>
